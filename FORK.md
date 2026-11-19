@@ -113,3 +113,27 @@ git merge upstream/main
 git submodule update --init --recursive
 git push
 ```
+
+## Contents & highlights in your book notes
+
+Turn on **Settings → Behavior → Reading Aids → Contents & Highlights in Book Notes**
+and pick the folder that holds one note per book (for example `jAARv2/Books`, the
+notes the Google Books plugin makes). When a book opens, Readest finds its note
+and keeps two sections at the end of it up to date:
+
+- **## Contents**: the book's table of contents, read straight from the EPUB's
+  navigation or the PDF's bookmarks (no AI, nothing leaves your PC), three levels deep.
+- **## Readest Highlights**: your highlights grouped by chapter, with page numbers
+  and your Readest notes. Rewritten a few seconds after any highlight changes.
+
+How the note is found: same ISBN first (ISBN-10 and ISBN-13 both count), then the
+same title, then a title that differs only by a subtitle. If two notes could match,
+nothing is written, so the wrong note is never changed.
+
+Everything above those two headings is yours and is never touched, so write your own
+notes above `## Contents`. Anything below `## Contents` is replaced on every update.
+The sections are plain Markdown (no block ids or app links), so they copy cleanly to
+Capacities. PDFs without bookmarks (most scans) get no Contents section.
+
+This works alongside **Sync Highlights to Obsidian**, which still writes the separate
+per-book highlights note with block ids and links back into Readest.

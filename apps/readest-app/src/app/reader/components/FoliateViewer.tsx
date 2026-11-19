@@ -103,6 +103,7 @@ import { manageSyntaxHighlighting } from '@/utils/highlightjs';
 import { isDialogueHighlightActive, manageDialogueHighlight } from '@/utils/dialogueHighlight';
 import { useReadingAids } from '../hooks/useReadingAids';
 import { useObsidianSync } from '../hooks/useObsidianSync';
+import { useBookNoteSync } from '../hooks/useBookNoteSync';
 import PacerControl from './PacerControl';
 import { getViewInsets } from '@/utils/insets';
 import { collectDocumentImages, DocumentImage } from '../utils/documentImages';
@@ -194,6 +195,7 @@ const FoliateViewer: React.FC<{
   const docLoaded = useRef(false);
   const { attachDoc: attachReadingAids, refreshAll: refreshReadingAids } = useReadingAids(bookKey);
   useObsidianSync(bookKey);
+  useBookNoteSync(bookKey);
 
   const autoScroll = useAutoScroll(bookKey, viewRef);
   const { registerSpeedListeners, overlayVisible: speedOverlayVisible } =

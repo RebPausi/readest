@@ -34,6 +34,11 @@ const ReadingAidsSettings: React.FC<ReadingAidsSettingsProps> = ({ bookKey }) =>
     if (folder) update('obsidianFolder', folder);
   };
 
+  const chooseBookNotesFolder = async () => {
+    const folder = await appService?.selectDirectory('write');
+    if (folder) update('bookNotesFolder', folder);
+  };
+
   const colorRow = (key: ColorKey, label: string) => (
     <SettingsRow label={label}>
       <ColorInput
@@ -169,6 +174,35 @@ const ReadingAidsSettings: React.FC<ReadingAidsSettingsProps> = ({ bookKey }) =>
             className='btn btn-ghost btn-sm max-w-[14rem] truncate font-normal normal-case'
           >
             {values.obsidianFolder || _('Choose Folder')}
+          </button>
+        </SettingsRow>
+      )}
+      {appService?.isDesktopApp && (
+        <SettingsSwitchRow
+          label={_('Contents & Highlights in Book Notes')}
+          description={
+            values.bookNotesFolder
+              ? _("Writes the book's contents and highlights into its note in this folder")
+              : _('Choose the folder with your book notes below')
+          }
+          checked={values.bookNotesSyncEnabled}
+          onChange={() => {
+            const next = !values.bookNotesSyncEnabled;
+            update('bookNotesSyncEnabled', next);
+            if (next && !values.bookNotesFolder) void chooseBookNotesFolder();
+          }}
+          data-setting-id='settings.control.bookNotesSync'
+        />
+      )}
+      {appService?.isDesktopApp && values.bookNotesSyncEnabled && (
+        <SettingsRow label={_('Book Notes Folder')}>
+          <button
+            type='button'
+            onClick={() => void chooseBookNotesFolder()}
+            title={values.bookNotesFolder || undefined}
+            className='btn btn-ghost btn-sm max-w-[14rem] truncate font-normal normal-case'
+          >
+            {values.bookNotesFolder || _('Choose Folder')}
           </button>
         </SettingsRow>
       )}

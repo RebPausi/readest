@@ -533,6 +533,10 @@ export interface ReadingAidsConfig {
   obsidianSyncEnabled: boolean;
   /** Absolute path of the vault folder the notes are written to. */
   obsidianFolder: string;
+  /** Keep a Contents + Readest Highlights section in the matching note of a book-notes folder. */
+  bookNotesSyncEnabled: boolean;
+  /** Absolute path of the folder with one note per book (e.g. the vault's Books folder). */
+  bookNotesFolder: string;
   /** Underline the line under the mouse, or pace through lines at a set speed. */
   lineGuideMode: LineGuideMode;
   /** Pacer speed in words per minute. */

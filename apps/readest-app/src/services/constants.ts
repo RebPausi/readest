@@ -597,6 +597,8 @@ export const DEFAULT_READING_AIDS_CONFIG: ReadingAidsConfig = {
   waspLineDarkColor2: '#ff7b7b',
   obsidianSyncEnabled: false,
   obsidianFolder: '',
+  bookNotesSyncEnabled: false,
+  bookNotesFolder: '',
   lineGuideMode: 'off',
   lineGuideWpm: 250,
   lineGuideColor: '#f59e0b',
