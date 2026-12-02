@@ -1,3 +1,4 @@
+import { mergeTTSPacks } from '@/utils/ttsPacks';
 import { Book, BookConfig, BookNote } from '@/types/book';
 import { resolveReferencePageCount } from '@/utils/progress';
 import { bookGroupDiffers, pickFresherGroup } from '@/utils/book';
@@ -73,6 +74,10 @@ export const mergeBookConfig = (
       : ({ ...filteredRemote, ...local } as BookConfig);
   const notes = mergeNotes(local.booknotes ?? [], remote.booknotes ?? []);
   merged.booknotes = notes;
+  // A union, whichever side won the scalars: recording audio never bumps
+  // updatedAt, so the winner may lack the other side's packs.
+  const ttsPacks = mergeTTSPacks(local.ttsPacks, remote.ttsPacks);
+  if (ttsPacks) merged.ttsPacks = ttsPacks;
   // The reference page count is the one viewSettings key that crosses devices
   // (issue #5716) — it describes the book's print edition, not the screen. It
   // arrives as its own envelope key, so apply it to viewSettings by hand
@@ -191,6 +196,10 @@ export const mergeBookMetadata = (local: Book, remote: Book): Book => {
   // this a metadata-less peer erased every book's description across the fleet
   // (#5912).
   merged.metadata = merged.metadata ?? remote.metadata ?? local.metadata;
+  // Directory discovery cannot recover the original import name from the managed file.
+  if (!merged.originalFilename && remote.originalFilename) {
+    merged.originalFilename = remote.originalFilename;
+  }
   return merged;
 };
 
@@ -238,7 +247,7 @@ export const shouldApplyRemoteBookMetadata = (local: Book, remote: Book): boolea
  * trigger, and the pass that gets a device's own shelf back after #5911 / #5912
  * emptied it.
  *
- * Both cases are "an absent value must never win", and neither can loop:
+ * These cases are "an absent value must never win", and none can loop:
  * applying the merge makes the local row equal the resolution, after which this
  * is false again.
  *
@@ -248,6 +257,7 @@ export const shouldApplyRemoteBookMetadata = (local: Book, remote: Book): boolea
  *    has already returned true, so the only question left here is the tie — and
  *    on a tie the merge itself resolves the same way.
  *  - A description this device does not have and the peer does.
+ *  - An original import filename missing from a directory-discovered row.
  *
  * Never on the incremental path. It is true for an entire library at once on
  * the first run after the fix, and every hit costs a local library write
@@ -262,7 +272,8 @@ export const isRemoteBookMissingLocally = (local: Book, remote: Book): boolean =
   !remote.deletedAt &&
   !local.deletedAt &&
   (bookGroupDiffers(local, pickFresherGroup(local, remote, false)) ||
-    (!local.metadata && !!remote.metadata));
+    (!local.metadata && !!remote.metadata) ||
+    (!local.originalFilename && !!remote.originalFilename));
 
 /**
  * The row to PUBLISH into library.json for a book this device also holds,
@@ -281,6 +292,24 @@ export const isRemoteBookMissingLocally = (local: Book, remote: Book): boolean =
  * publishing must never DELETE what the remote already had.
  */
 export const resolvePublishedBook = (local: Book, remote: Book | undefined): Book => {
+  // Two tombstones: publish the newer deletion, with its own file-delete intent.
+  // Otherwise two devices that deleted at different times keep overwriting each
+  // other's published row on every sync.
+  // On a tie it is the same deletion, so an intent either side recorded stands.
+  if (local.deletedAt && remote?.deletedAt && remote.deletedAt >= local.deletedAt) {
+    const tied = remote.deletedAt === local.deletedAt;
+    return {
+      ...local,
+      deletedAt: remote.deletedAt,
+      fileSyncDeletionRequestedAt: tied
+        ? Math.max(
+            local.fileSyncDeletionRequestedAt ?? 0,
+            remote.fileSyncDeletionRequestedAt ?? 0,
+          ) || undefined
+        : remote.fileSyncDeletionRequestedAt,
+      updatedAt: Math.max(local.updatedAt ?? 0, remote.updatedAt ?? 0),
+    };
+  }
   if (!remote || remote.deletedAt || local.deletedAt) return local;
   const group = pickFresherGroup(local, remote, (remote.updatedAt ?? 0) > (local.updatedAt ?? 0));
   // The metadata group resolves on its own `metadataUpdatedAt` clock here too,
@@ -298,12 +327,14 @@ export const resolvePublishedBook = (local: Book, remote: Book | undefined): Boo
   const meta = remoteMetaNewer ? remote : local;
   // Never delete a blob the remote has, whichever side won the clock.
   const metadata = meta.metadata ?? local.metadata ?? remote.metadata;
+  const originalFilename = local.originalFilename || remote.originalFilename;
   if (
     group.groupId === local.groupId &&
     group.groupName === local.groupName &&
     group.groupUpdatedAt === local.groupUpdatedAt &&
     !remoteMetaNewer &&
-    metadata === local.metadata
+    metadata === local.metadata &&
+    originalFilename === local.originalFilename
   ) {
     return local;
   }
@@ -320,5 +351,6 @@ export const resolvePublishedBook = (local: Book, remote: Book | undefined): Boo
         }
       : {}),
     metadata,
+    ...(originalFilename ? { originalFilename } : {}),
   };
 };

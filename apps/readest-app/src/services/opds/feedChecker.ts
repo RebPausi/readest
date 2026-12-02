@@ -47,6 +47,12 @@ function isSafeAcquisitionLink(link: AnyAcqLink): link is ValidAcqLink {
   return rels.some((r) => SAFE_ACQ_RELS.includes(r));
 }
 
+export function getAcquisitionLinks(pub: OPDSPublication): ValidAcqLink[] {
+  return pub.links
+    .filter(isSafeAcquisitionLink)
+    .filter((link) => classifyAcquisitionLink(link) !== 'unsupported');
+}
+
 /**
  * Pick the best acquisition link on a publication for unattended download.
  *
@@ -62,9 +68,7 @@ function isSafeAcquisitionLink(link: AnyAcqLink): link is ValidAcqLink {
  * Returns undefined when no usable link exists — the entry is skipped.
  */
 export function getAcquisitionLink(pub: OPDSPublication): ValidAcqLink | undefined {
-  const acqLinks = pub.links
-    .filter(isSafeAcquisitionLink)
-    .filter((link) => classifyAcquisitionLink(link) !== 'unsupported');
+  const acqLinks = getAcquisitionLinks(pub);
   if (acqLinks.length === 0) return undefined;
 
   const openAccess = acqLinks.filter((link) => {
@@ -352,6 +356,22 @@ async function crawlFeeds(
   }
 
   return items;
+}
+
+/** Throws, or resolves false, when the catalog's root feed can't be read. */
+export async function checkCatalogFeed(catalog: OPDSCatalog): Promise<boolean> {
+  const customHeaders = normalizeCustomHeaders(catalog.customHeaders);
+  const root = await fetchFeed(
+    catalog.url,
+    catalog.username ?? '',
+    catalog.password ?? '',
+    customHeaders,
+    catalog,
+  );
+  if (!root) return false;
+  // JSON is cast to a feed unchecked, so any JSON page would otherwise pass.
+  const { navigation, publications, groups, links } = root.feed;
+  return [navigation, publications, groups, links].some(Array.isArray);
 }
 
 /**

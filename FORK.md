@@ -80,6 +80,10 @@ note, `<Book title>.md`, rewritten a few seconds after any highlight or note cha
   that links to it (edits inside the synced note are overwritten).
 - Desktop app only.
 
+Readest itself now has an Obsidian sync too (upstream, from November 2026). The
+fork keeps its own (`useFolderObsidianSync.ts`, renamed so the two don't clash).
+Turn on only one of them for the same vault folder.
+
 ## Where the code is
 
 | File | What it does |

@@ -42,6 +42,8 @@ interface AnnotationPopupProps {
   selectedColor: HighlightColor;
   popupWidth: number;
   popupHeight: number;
+  /** Set when the tools wrap onto more than one row: how many go in a row. */
+  toolbarColumns?: number;
   globalToggleAvailable?: boolean;
   globalToggleActive?: boolean;
   onToggleGlobal?: () => void;
@@ -64,6 +66,7 @@ const AnnotationPopup: React.FC<AnnotationPopupProps> = ({
   selectedColor,
   popupWidth,
   popupHeight,
+  toolbarColumns,
   globalToggleAvailable,
   globalToggleActive,
   onToggleGlobal,
@@ -113,11 +116,27 @@ const AnnotationPopup: React.FC<AnnotationPopupProps> = ({
         <div className={clsx('flex h-full gap-4', isVertical ? 'flex-row' : 'flex-col')}>
           <div
             className={clsx(
-              'selection-buttons flex h-full w-full items-center justify-between p-2',
-              isVertical ? 'flex-col overflow-y-auto' : 'flex-row overflow-x-auto',
+              'selection-buttons h-full w-full p-2',
+              toolbarColumns
+                ? 'grid place-content-evenly place-items-center'
+                : [
+                    'flex items-center justify-between',
+                    isVertical
+                      ? 'flex-col overflow-y-auto'
+                      : 'flex-row overflow-x-auto overflow-y-hidden',
+                  ],
               (notes.length > 0 || noteEditor) && 'hidden',
             )}
-            style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+            style={
+              toolbarColumns
+                ? isVertical
+                  ? {
+                      gridAutoFlow: 'column',
+                      gridTemplateRows: `repeat(${toolbarColumns}, minmax(0, 1fr))`,
+                    }
+                  : { gridTemplateColumns: `repeat(${toolbarColumns}, minmax(0, 1fr))` }
+                : { scrollbarWidth: 'none', msOverflowStyle: 'none' }
+            }
           >
             {buttons.map((button, index) => {
               if (button.visible === false) return null;
@@ -147,18 +166,21 @@ const AnnotationPopup: React.FC<AnnotationPopupProps> = ({
               )}
               // Anchored to the popup's triangle edge and grown away from it,
               // exactly like AnnotationNotes, so the editor covers the toolbar
-              // instead of drifting off the selection.
+              // instead of drifting off the selection. -1px steps over the
+              // popup box's border so the two edges coincide.
               style={
                 isVertical
                   ? {
-                      right: trianglePosition.dir === 'left' ? 0 : undefined,
-                      left: trianglePosition.dir === 'right' ? 0 : undefined,
+                      right: trianglePosition.dir === 'left' ? '-1px' : undefined,
+                      left: trianglePosition.dir === 'right' ? '-1px' : undefined,
+                      top: '-1px',
                       height: `${boxHeight}px`,
                       width: `${noteEditorSize}px`,
                     }
                   : {
-                      top: trianglePosition.dir === 'down' ? 0 : undefined,
-                      bottom: trianglePosition.dir === 'up' ? 0 : undefined,
+                      top: trianglePosition.dir === 'down' ? '-1px' : undefined,
+                      bottom: trianglePosition.dir === 'up' ? '-1px' : undefined,
+                      left: '-1px',
                       width: `${boxWidth}px`,
                       height: `${noteEditorSize}px`,
                     }
