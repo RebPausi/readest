@@ -38,7 +38,7 @@ jobs:
       - name: setup node
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 24.22.3  # 24.23.0 breaks `npx postcss` on Windows (looks in apps/postcss-cli)
           cache: pnpm
 
       - name: install dependencies
