@@ -26,6 +26,7 @@ import { INDETERMINATE_PROGRESS } from '@/utils/transfer';
 import { getBookTags } from '../utils/libraryUtils';
 import ReadingProgress from './ReadingProgress';
 import BookCover from '@/components/BookCover';
+import PropertiesBadge from '@/components/metadata/PropertiesBadge';
 
 interface BookItemProps {
   book: Book;
@@ -185,6 +186,9 @@ const BookItem: React.FC<BookItemProps> = ({
           <span className='eink-bordered bg-base-100/90 text-base-content absolute end-1 top-1 rounded-sm px-1 text-[10px] font-semibold leading-4 shadow-sm'>
             #{seriesIndex}
           </span>
+        )}
+        {!isSelectMode && !isAbsBook && (
+          <PropertiesBadge book={book} className='absolute start-1 top-1' />
         )}
         {bookSelected && (
           <div className='absolute inset-0 bg-black opacity-30 transition-opacity duration-300'></div>

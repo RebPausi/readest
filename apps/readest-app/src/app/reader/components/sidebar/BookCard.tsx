@@ -8,6 +8,7 @@ import { eventDispatcher } from '@/utils/event';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { formatAuthors, formatTitle } from '@/utils/book';
 import BookCover from '@/components/BookCover';
+import PropertiesBadge from '@/components/metadata/PropertiesBadge';
 import BookCoverViewer, { useBookCoverViewer } from '@/components/BookCoverViewer';
 import { useDefaultBookshelfCovers } from '@/hooks/useDefaultBookshelfCovers';
 import { useBookDataStore } from '@/store/bookDataStore';
@@ -59,6 +60,7 @@ const BookCard = ({ book }: { book: Book }) => {
         </h4>
         <p className='truncate text-xs opacity-75'>{formatAuthors(author)}</p>
       </div>
+      <PropertiesBadge book={book} className='me-1 shrink-0' />
       <button
         className='btn btn-ghost hover:bg-base-300 h-6 min-h-6 w-6 rounded-full p-0 transition-colors'
         aria-label={_('More Info')}

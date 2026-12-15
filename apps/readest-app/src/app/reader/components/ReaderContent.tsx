@@ -35,6 +35,7 @@ import { getLockedPanX } from '../utils/lockedPan';
 import { BOOK_IDS_SEPARATOR } from '@/services/constants';
 import { saveBookMetadataEdit } from '@/services/bookMetadataEdit';
 import { BookDetailModal } from '@/components/metadata';
+import { BookPropertiesHost } from '@/components/metadata/BookPropertiesDialog';
 import ShareBookDialog from '@/app/library/components/ShareBookDialog';
 import { useAuth } from '@/context/AuthContext';
 import { useNotebookDocumentStore } from '@/store/notebookDocumentStore';
@@ -512,6 +513,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
       )}
       <Notebook />
       <LocalSendManager />
+      <BookPropertiesHost />
       {showDetailsBook && (
         <BookDetailModal
           isOpen={!!showDetailsBook}

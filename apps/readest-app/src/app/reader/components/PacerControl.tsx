@@ -11,8 +11,8 @@ import { PACER_COMMAND_EVENT, PacerCommand, usePacerStore } from '../hooks/useLi
  * it to change the speed.
  */
 const PacerControl: React.FC<{ bookKey: string }> = ({ bookKey }) => {
-  const mode = useReaderStore((s) => s.viewStates[bookKey]?.viewSettings?.lineGuideMode);
-  const savedWpm = useReaderStore((s) => s.viewStates[bookKey]?.viewSettings?.lineGuideWpm);
+  const mode = useReaderStore((s) => s.viewStates?.[bookKey]?.viewSettings?.lineGuideMode);
+  const savedWpm = useReaderStore((s) => s.viewStates?.[bookKey]?.viewSettings?.lineGuideWpm);
   const status = usePacerStore((s) => s.status[bookKey] ?? 'idle');
   const wpm = usePacerStore((s) => s.wpm[bookKey]) || savedWpm || 250;
   const ref = useRef<HTMLDivElement>(null);

@@ -84,6 +84,40 @@ Readest itself now has an Obsidian sync too (upstream, from November 2026). The
 fork keeps its own (`useFolderObsidianSync.ts`, renamed so the two don't clash).
 Turn on only one of them for the same vault folder.
 
+## Book properties (the P button) and APA citations
+
+Every book cover in the library, and the book card in the reader's sidebar, has
+a small **P** button: green = properties complete, amber = guessed from the file
+(check them), grey = missing. It opens a panel with the book's type (book,
+article, manual, other), title, subtitle, author(s) or company, publisher, year
+and ISBN, a preview of how it cites, and:
+
+- **Find in vault**: close matches in your book-notes folder (the Books folder
+  the Obsidian Book Search plugin fills); pick one to load its values.
+- **Search Google Books**: the same free search the plugin uses.
+- **Guess from file**: a PDF's own Title/Author fields when its first page shows
+  them, else the largest text on page 1 and the names under it, else the file
+  name. Only fills empty fields. Open the book first to read page 1.
+- **Save** writes Readest's book details and, when linked, the vault note's
+  front matter (`title`, `subtitle`, `author`, `publisher`, `publish`, `isbn`,
+  `type`, `readest`, `updated`); nothing else in the note changes.
+  **Save and create vault note** makes a note in the Book Search template's shape
+  for items Google doesn't know.
+
+The vault note is the master copy: when a book opens, its note's values are
+copied into Readest, and the note gets a `readest:` line with the book's id so
+the link stays exact even if titles differ. Edit properties in an Obsidian Base
+and Readest picks them up on the next open.
+
+Highlights in the book note and in the Obsidian highlights file are cited in APA
+style, with the year left out when unknown:
+
+- PDF: `(Siemens AG, 2023, p. 12)`, using the printed page labels when the PDF has them
+- EPUB with print page numbers: `(Kahneman, 2011, p. 41)`
+- other EPUBs: `(Kahneman, 2011, "The Lazy Controller," para. 12)`, the
+  paragraph counted from the start of the chapter
+- no author: `(*Volume Profile Basics*, p. 12)`
+
 ## Where the code is
 
 | File | What it does |
@@ -96,6 +130,9 @@ Turn on only one of them for the same vault folder.
 | `apps/readest-app/src/utils/obsidianExport.ts` | Builds the Obsidian note |
 | `apps/readest-app/src/app/reader/hooks/useObsidianSync.ts` | Writes it when highlights change |
 | `apps/readest-app/src/components/settings/ReadingAidsSettings.tsx` | Settings section |
+| `apps/readest-app/src/utils/bookCitation.ts`, `utils/citationLocator.ts` | Properties, APA formatting, page/paragraph locators |
+| `apps/readest-app/src/utils/vaultFrontMatter.ts`, `services/vaultBooks.ts` | Vault note front matter, matching and writing |
+| `apps/readest-app/src/components/metadata/PropertiesBadge.tsx`, `BookPropertiesDialog.tsx` | The P button and panel |
 
 Small hooks into upstream files: `types/book.ts` (`ReadingAidsConfig`),
 `services/constants.ts` and `services/settingsService.ts` (defaults),

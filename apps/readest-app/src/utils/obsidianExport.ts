@@ -33,7 +33,12 @@ export const obsidianFileName = (book: Book) => {
   return `${name || 'Untitled'}.md`;
 };
 
-export const buildObsidianMarkdown = (book: Book, booknotes: BookNote[], toc: TOCItem[]) => {
+export const buildObsidianMarkdown = (
+  book: Book,
+  booknotes: BookNote[],
+  toc: TOCItem[],
+  cite?: (note: BookNote) => string | undefined,
+) => {
   const notes = booknotes.filter(
     (n) => !n.deletedAt && n.type === 'annotation' && (n.text?.trim() || n.note?.trim()),
   );
@@ -78,9 +83,8 @@ export const buildObsidianMarkdown = (book: Book, booknotes: BookNote[], toc: TO
     lines.push('', `## ${group.label || 'Highlights'}`);
     for (const note of group.notes) {
       const link = buildAnnotationAppUrl({ bookHash: book.hash, noteId: note.id, cfi: note.cfi });
-      const meta = [note.page ? `p. ${note.page}` : '', note.color || '', `[open](${link})`]
-        .filter(Boolean)
-        .join(' · ');
+      const where = cite?.(note) || (note.page ? `p. ${note.page}` : '');
+      const meta = [where, note.color || '', `[open](${link})`].filter(Boolean).join(' · ');
       lines.push('');
       if (note.text?.trim()) {
         lines.push(quote(note.text), `> ${meta} ^rd-${note.id}`);

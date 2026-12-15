@@ -308,7 +308,7 @@ export const useLineGuide = (bookKey: string) => {
   }, [bookKey, togglePacer, stopPacer, changeWpm]);
 
   // Keep the control's speed in step with saved settings (e.g. the dropdown).
-  const savedWpm = useReaderStore((s) => s.viewStates[bookKey]?.viewSettings?.lineGuideWpm);
+  const savedWpm = useReaderStore((s) => s.viewStates?.[bookKey]?.viewSettings?.lineGuideWpm);
   useEffect(() => {
     if (savedWpm) usePacerStore.getState().set(bookKey, { wpm: savedWpm });
   }, [bookKey, savedWpm]);
@@ -398,7 +398,7 @@ export const useLineGuide = (bookKey: string) => {
   );
 
   // Switching modes or closing the book stops everything.
-  const mode = useReaderStore((s) => s.viewStates[bookKey]?.viewSettings?.lineGuideMode);
+  const mode = useReaderStore((s) => s.viewStates?.[bookKey]?.viewSettings?.lineGuideMode);
   useEffect(() => {
     stopPacer();
     clearDrawn();

@@ -6,6 +6,9 @@ import { useBookDataStore } from '@/store/bookDataStore';
 import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
 import { buildObsidianMarkdown, obsidianFileName } from '@/utils/obsidianExport';
+import { buildCitations } from '@/utils/citationLocator';
+import { latestBook } from '@/services/vaultBooks';
+import { findTocItemBS } from '@/services/nav';
 
 const SYNC_DEBOUNCE_MS = 3000;
 
@@ -26,15 +29,16 @@ export const useFolderObsidianSync = (bookKey: string) => {
       if (!appService?.isDesktopApp) return;
       const { getBookData, getConfig } = useBookDataStore.getState();
       const bookData = getBookData(bookKey);
-      const book = bookData?.book;
       const config = getConfig(bookKey);
-      if (!book || !config) return;
+      if (!bookData?.book || !config) return;
+      const book = latestBook(bookData.book);
 
-      const markdown = buildObsidianMarkdown(
-        book,
-        config.booknotes ?? [],
-        bookData?.bookDoc?.toc ?? [],
-      );
+      const toc = bookData?.bookDoc?.toc ?? [];
+      const booknotes = config.booknotes ?? [];
+      const cite = bookData.bookDoc
+        ? await buildCitations(bookData.bookDoc, book, booknotes, (cfi) => findTocItemBS(toc, cfi))
+        : undefined;
+      const markdown = buildObsidianMarkdown(book, booknotes, toc, cite);
       // `updated:` changes daily; compare without it so an unchanged book
       // isn't rewritten just because the date moved.
       const signature = markdown.replace(/^updated: .*$/m, '');
@@ -87,7 +91,7 @@ export const useFolderObsidianSync = (bookKey: string) => {
   }, [bookKey, debouncedWrite]);
 
   // Write on open, and right away when sync is switched on or the folder changes.
-  const viewSettings = useReaderStore((state) => state.viewStates[bookKey]?.viewSettings);
+  const viewSettings = useReaderStore((state) => state.viewStates?.[bookKey]?.viewSettings);
   const enabled = viewSettings?.obsidianSyncEnabled;
   const folder = viewSettings?.obsidianFolder;
   const firstRun = useRef(true);

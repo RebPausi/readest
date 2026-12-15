@@ -1,53 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { BookNote } from '@/types/book';
-import { AppService } from '@/types/system';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
 import { findTocItemBS } from '@/services/nav';
+import { buildManagedSection, replaceManagedSection } from '@/utils/bookNoteSection';
+import { CitationProps, propsFromBook, sameProps } from '@/utils/bookCitation';
 import {
-  NoteIndexEntry,
-  buildManagedSection,
-  indexEntryFor,
-  matchBookNote,
-  replaceManagedSection,
-} from '@/utils/bookNoteSection';
+  findBookNote,
+  latestBook,
+  normFolder,
+  readVaultNote,
+  saveBookProps,
+  writeVaultNote,
+} from '@/services/vaultBooks';
+import { buildCitations } from '@/utils/citationLocator';
 
 const SYNC_DEBOUNCE_MS = 3000;
-const INDEX_MAX_AGE_MS = 10 * 60 * 1000;
-
-// One index of the book-notes folder per app session, shared by all open books.
-const indexCache = new Map<string, { builtAt: number; entries: Promise<NoteIndexEntry[]> }>();
-
-const join = (folder: string, rel: string) => `${folder}/${rel.replace(/\\/g, '/')}`;
-
-const buildIndex = async (appService: AppService, folder: string): Promise<NoteIndexEntry[]> => {
-  const files = await appService.readDirectory(folder, 'None', ['md']);
-  const entries: NoteIndexEntry[] = [];
-  for (const f of files) {
-    if (!f.path.toLowerCase().endsWith('.md')) continue;
-    if (f.path.split(/[\\/]/).some((p) => p.startsWith('.'))) continue;
-    const path = join(folder, f.path);
-    try {
-      const text = (await appService.readFile(path, 'None', 'text')) as string;
-      entries.push(indexEntryFor(path, text));
-    } catch {
-      /* unreadable note: skip */
-    }
-  }
-  return entries;
-};
-
-const getIndex = (appService: AppService, folder: string, refresh = false) => {
-  const hit = indexCache.get(folder);
-  if (!refresh && hit && Date.now() - hit.builtAt < INDEX_MAX_AGE_MS) return hit.entries;
-  const entries = buildIndex(appService, folder);
-  indexCache.set(folder, { builtAt: Date.now(), entries });
-  entries.catch(() => indexCache.delete(folder));
-  return entries;
-};
 
 /**
  * Keeps the "Contents" and "Readest Highlights" sections of the book's own note
@@ -55,7 +26,8 @@ const getIndex = (appService: AppService, folder: string, refresh = false) => {
  * once when the book opens and a few seconds after any highlight changes.
  */
 export const useBookNoteSync = (bookKey: string) => {
-  const { appService } = useEnv();
+  const { envConfig, appService } = useEnv();
+  const propsSynced = useRef(false);
   const notePath = useRef<string | null | undefined>(undefined); // null = no match found
   const lastSection = useRef<string>('');
   const scopedFolder = useRef<string>('');
@@ -63,25 +35,23 @@ export const useBookNoteSync = (bookKey: string) => {
   const writeNow = useCallback(
     async (opts: { announce?: boolean } = {}) => {
       const vs = useReaderStore.getState().getViewSettings(bookKey);
-      if (!vs?.bookNotesSyncEnabled || !vs.bookNotesFolder) return;
+      if (!vs?.bookNotesFolder) return;
       if (!appService?.isDesktopApp) return;
       const { getBookData, getConfig } = useBookDataStore.getState();
       const bookData = getBookData(bookKey);
-      const book = bookData?.book;
       const config = getConfig(bookKey);
-      if (!book || !config) return;
+      if (!bookData?.book || !config) return;
+      let book = latestBook(bookData.book);
 
-      const folder = vs.bookNotesFolder.replace(/[\\/]+$/, '');
+      const folder = normFolder(vs.bookNotesFolder);
       try {
         if (scopedFolder.current !== folder) {
-          await appService.allowPathsInScopes?.([folder], true);
           scopedFolder.current = folder;
           notePath.current = undefined;
+          propsSynced.current = false;
         }
         if (notePath.current === undefined) {
-          let match = matchBookNote(book, await getIndex(appService, folder));
-          // a note may have been added since the index was built
-          if (!match) match = matchBookNote(book, await getIndex(appService, folder, true));
+          const match = await findBookNote(appService, folder, book);
           notePath.current = match?.path ?? null;
           if (!match && opts.announce) {
             eventDispatcher.dispatch('toast', {
@@ -92,10 +62,28 @@ export const useBookNoteSync = (bookKey: string) => {
         }
         if (!notePath.current) return;
 
+        // The vault note is the master copy of the book's properties.
+        if (!propsSynced.current) {
+          propsSynced.current = true;
+          const note = await readVaultNote(appService, notePath.current);
+          const fromNote: CitationProps = { ...note.props };
+          if (fromNote.title && !sameProps(fromNote, propsFromBook(book))) {
+            book = await saveBookProps(envConfig, book, fromNote, 'vault');
+          }
+          if (note.readest !== book.hash) {
+            await writeVaultNote(appService, notePath.current, propsFromBook(book), book.hash);
+          }
+        }
+        if (!vs.bookNotesSyncEnabled) return;
+
         const toc = bookData?.bookDoc?.toc ?? [];
-        const section = buildManagedSection(config.booknotes ?? [], toc, (cfi) =>
-          findTocItemBS(toc, cfi),
-        );
+        const booknotes = config.booknotes ?? [];
+        const cite = bookData.bookDoc
+          ? await buildCitations(bookData.bookDoc, book, booknotes, (cfi) =>
+              findTocItemBS(toc, cfi),
+            )
+          : undefined;
+        const section = buildManagedSection(booknotes, toc, (cfi) => findTocItemBS(toc, cfi), cite);
         if (section === lastSection.current) return;
         const before = (await appService.readFile(notePath.current, 'None', 'text')) as string;
         const after = replaceManagedSection(before, section);
@@ -116,7 +104,7 @@ export const useBookNoteSync = (bookKey: string) => {
         });
       }
     },
-    [bookKey, appService],
+    [bookKey, envConfig, appService],
   );
 
   const debouncedWrite = useMemo(
@@ -139,12 +127,12 @@ export const useBookNoteSync = (bookKey: string) => {
     };
   }, [bookKey, debouncedWrite]);
 
-  const viewSettings = useReaderStore((state) => state.viewStates[bookKey]?.viewSettings);
+  const viewSettings = useReaderStore((state) => state.viewStates?.[bookKey]?.viewSettings);
   const enabled = viewSettings?.bookNotesSyncEnabled;
   const folder = viewSettings?.bookNotesFolder;
   const firstRun = useRef(true);
   useEffect(() => {
-    if (!enabled || !folder) return;
+    if (!folder) return;
     const announce = !firstRun.current;
     firstRun.current = false;
     lastSection.current = '';

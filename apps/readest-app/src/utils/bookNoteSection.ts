@@ -1,6 +1,7 @@
 import * as CFI from 'foliate-js/epubcfi.js';
 import { Book, BookNote } from '@/types/book';
 import { TOCItem } from '@/libs/document';
+import { readNoteFields } from './vaultFrontMatter';
 
 /**
  * Keeps two sections at the end of a book's own note (for example the note the
@@ -34,10 +35,13 @@ export const buildTocMarkdown = (toc: TOCItem[], depth = 0): string[] => {
 };
 
 export type ChapterFinder = (cfi: string) => TOCItem | null | undefined;
+/** The citation line for a highlight, e.g. "(Kahneman, 2011, p. 41)". */
+export type CitationFor = (note: BookNote) => string | undefined;
 
 export const buildHighlightsMarkdown = (
   booknotes: BookNote[],
   findChapter: ChapterFinder,
+  cite?: CitationFor,
 ): string[] => {
   const notes = booknotes.filter(
     (n) => !n.deletedAt && n.type === 'annotation' && (n.text?.trim() || n.note?.trim()),
@@ -75,7 +79,9 @@ export const buildHighlightsMarkdown = (
             .split(/\r?\n/)
             .map((l) => `> ${l}`),
         );
-        if (note.page) lines.push(`> — p. ${note.page}`);
+        const citation = cite?.(note);
+        if (citation) lines.push(`> — ${citation}`);
+        else if (note.page) lines.push(`> — p. ${note.page}`);
       }
       if (note.note?.trim()) lines.push('', note.note.trim());
     }
@@ -88,11 +94,12 @@ export const buildManagedSection = (
   booknotes: BookNote[],
   toc: TOCItem[],
   findChapter: ChapterFinder = () => undefined,
+  cite?: CitationFor,
 ): string => {
   const parts: string[] = [];
   const tocLines = buildTocMarkdown(toc);
   if (tocLines.length) parts.push(CONTENTS_HEADING, '', ...tocLines);
-  const hl = buildHighlightsMarkdown(booknotes, findChapter);
+  const hl = buildHighlightsMarkdown(booknotes, findChapter, cite);
   if (hl.length) {
     if (parts.length) parts.push('');
     parts.push(HIGHLIGHTS_HEADING, ...hl);
@@ -164,18 +171,22 @@ export interface NoteIndexEntry {
   path: string;
   title: string;
   isbns: string[];
+  /** The book hash in the note's `readest:` field: an exact link. */
+  readest: string;
+  authors: string[];
 }
 
-/** Read the title and ISBNs from a note's front matter (falls back to the file name). */
+/** Read the title, ISBNs and link from a note's front matter (title falls back to the file name). */
 export const indexEntryFor = (path: string, content: string): NoteIndexEntry => {
-  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content)?.[1] ?? '';
-  const titleLine = /^title:\s*(.*)$/m.exec(fm)?.[1] ?? '';
-  const title = titleLine.trim().replace(/^["']|["']$/g, '');
-  const isbnLine = /^isbn(?:10|13|_10|_13)?:\s*(.*)$/gim;
-  const isbns: string[] = [];
-  for (const m of fm.matchAll(isbnLine)) isbns.push(...isbnsIn(m[1]));
+  const { props, readest } = readNoteFields(content);
   const base = path.split(/[\\/]/).pop()!.replace(/\.md$/i, '');
-  return { path, title: title || base, isbns };
+  return {
+    path,
+    title: props.title || base,
+    isbns: isbnsIn(props.isbn),
+    readest,
+    authors: props.authors,
+  };
 };
 
 export const bookIsbns = (book: Book): string[] => {
@@ -198,6 +209,8 @@ export const bookIsbns = (book: Book): string[] => {
  * wrong note is never written to.
  */
 export const matchBookNote = (book: Book, index: NoteIndexEntry[]): NoteIndexEntry | undefined => {
+  const linked = index.filter((e) => e.readest && e.readest === book.hash);
+  if (linked.length === 1) return linked[0];
   const isbns = new Set(bookIsbns(book));
   if (isbns.size) {
     const hits = index.filter((e) => e.isbns.some((i) => isbns.has(i)));
@@ -219,4 +232,40 @@ export const matchBookNote = (book: Book, index: NoteIndexEntry[]): NoteIndexEnt
     );
   });
   return prefixed.length === 1 ? prefixed[0] : undefined;
+};
+
+const words = (s: string) =>
+  new Set(
+    normTitle(s)
+      .split(' ')
+      .filter((w) => w.length > 1),
+  );
+
+/**
+ * Notes that may be this book, best first, for the user to choose from: title
+ * word overlap, plus author and ISBN agreement.
+ */
+export const rankBookNotes = (
+  query: { title: string; authors?: string[]; isbn?: string },
+  index: NoteIndexEntry[],
+  limit = 8,
+): NoteIndexEntry[] => {
+  const q = words(query.title);
+  const qAuthors = (query.authors ?? []).map((a) => normTitle(a).split(' ').pop() ?? '');
+  const qIsbns = new Set(isbnsIn(query.isbn));
+  const scored = index.map((e) => {
+    const t = words(e.title);
+    let common = 0;
+    for (const w of q) if (t.has(w)) common++;
+    let score = q.size && t.size ? common / Math.max(q.size, t.size) : 0;
+    if (normTitle(e.title) === normTitle(query.title)) score += 1;
+    if (e.isbns.some((i) => qIsbns.has(i))) score += 2;
+    if (qAuthors.some((a) => a && e.authors.some((ea) => normTitle(ea).includes(a)))) score += 0.5;
+    return { e, score };
+  });
+  return scored
+    .filter((x) => x.score >= 0.34)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((x) => x.e);
 };
